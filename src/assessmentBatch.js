@@ -50,11 +50,16 @@ export function catalogCopies({ copies, works, authors, work_authors, book_categ
 // The next batch
 // ---------------------------------------------------------------------------
 
-// Adult books first (with the few that have no audience), kids and teen later,
-// when the owner decides they're worth it (owner, 2026-11-20).
+// Which books a batch draws from, as parts taken in order. The main pass is
+// adult books (with the few that have no audience), then teen books (owner,
+// 2026-11-23: teen books join the last adult batch). Kids' books are skipped
+// for now; `kids` keeps them reachable if the owner wants them later.
+const isAdult = (copy) => !copy.audience || copy.audience === 'Adult'
+const isTeen = (copy) => copy.audience === 'Teen'
+const isKids = (copy) => copy.audience === 'Kids'
 export const AUDIENCE_GROUPS = {
-  adult: (copy) => !copy.audience || copy.audience === 'Adult',
-  'kids-teen': (copy) => copy.audience === 'Kids' || copy.audience === 'Teen',
+  'adult-teen': { label: 'adult and teen', parts: [isAdult, isTeen] },
+  kids: { label: 'kids', parts: [isKids] },
 }
 
 // Like books together (owner, 2026-11-23): main category, then first
@@ -83,11 +88,15 @@ export function categoryOrder(books, categories) {
   })
 }
 
-// The books still to assess in one audience group, in batch order. A batch is
-// the first `size` of them; a later backup (after loading) moves the list on.
-export function remainingBooks(copies, { readings, categories, audience = 'adult' }) {
-  const books = notYetAssessed(copies, { readings, categories }).filter(AUDIENCE_GROUPS[audience])
-  return categoryOrder(books, categories)
+// The books still to assess in one audience group, in batch order: each part
+// in category order, one part after the other (all adult books before any
+// teen book). A batch is the first `size` of them; a later backup (after
+// loading) moves the list on.
+export function remainingBooks(copies, { readings, categories, audience = 'adult-teen' }) {
+  const group = AUDIENCE_GROUPS[audience]
+  if (!group) throw new Error(`No audience group "${audience}"`)
+  const books = notYetAssessed(copies, { readings, categories })
+  return group.parts.flatMap((part) => categoryOrder(books.filter(part), categories))
 }
 
 // ---------------------------------------------------------------------------

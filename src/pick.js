@@ -184,6 +184,10 @@ export function notYetAssessed(copies, { readings, categories }) {
   return unread.filter((copy) => JUDGED.some(({ id }) => !judgedAnswer(copy, id)))
 }
 
+// The screen's "not assessed yet" count. Kids' books are skipped by the pass
+// (owner, 2026-11-23), so counting them would never reach zero.
+export const awaitingAssessment = (copies, context) => notYetAssessed(copies, context).filter((copy) => copy.audience !== 'Kids')
+
 // How a judged answer reads in the why line. Claude's unsure answers read as
 // plain best guesses, with no "?" (owner, 2026-11-23); only Edit a Book says
 // "unsure".

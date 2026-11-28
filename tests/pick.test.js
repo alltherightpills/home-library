@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BLANK_ANSWERS, drivenOptions, isNew, matches, notYetAssessed, pickOrder, pickPool, readAuthorIds, surprising, whyText } from '../src/pick.js'
+import { BLANK_ANSWERS, awaitingAssessment, drivenOptions, isNew, matches, notYetAssessed, pickOrder, pickPool, readAuthorIds, surprising, whyText } from '../src/pick.js'
 
 const categories = [
   { id: 'F', name: 'Fiction', parent_id: null, position: 1 },
@@ -259,4 +259,14 @@ test('not yet assessed: unread home books outside Reference missing any answer, 
   ]
   const left = notYetAssessed([done, partly, lent, reading, read, office, reference], { readings, categories })
   assert.deepEqual(left, [partly, lent, reading])
+})
+
+test("the screen's count leaves out kids' books, which aren't assessed", () => {
+  const adult = book()
+  const teen = book({ audience: 'Teen' })
+  const kids = book({ audience: 'Kids' })
+  const none = book({ audience: null })
+  const all = [adult, teen, kids, none]
+  assert.deepEqual(notYetAssessed(all, { readings: [], categories }), all)
+  assert.deepEqual(awaitingAssessment(all, { readings: [], categories }), [adult, teen, none])
 })

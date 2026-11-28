@@ -7,7 +7,7 @@ import {
   LENGTHS,
   drivenOptions,
   matches,
-  notYetAssessed,
+  awaitingAssessment,
   pickOrder,
   pickPool,
   readAuthorIds,
@@ -90,7 +90,7 @@ function PickForMe({ copies, categories, readings, lentTo, onOpenBook, memory })
   )
   const matching = useMemo(() => (pool ? pool.filter((c) => matches(c, answers, context)) : []), [pool, answers, context])
   const unassessed = useMemo(
-    () => (copies && readings.list ? notYetAssessed(copies, { readings: readings.list, categories }).length : 0),
+    () => (copies && readings.list ? awaitingAssessment(copies, { readings: readings.list, categories }).length : 0),
     [copies, readings.list, categories],
   )
   const byId = useMemo(() => new Map((copies ?? []).map((c) => [c.id, c])), [copies])

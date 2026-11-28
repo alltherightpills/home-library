@@ -40,6 +40,7 @@ test('the batch: unread adult home books missing an answer, grouped by category,
     { title: 'Read already', read: true },
     { title: 'At the office', location: 'Office' },
     { title: 'Kids book', audience: 'Kids' },
+    { title: 'A Teen Fantasy', audience: 'Teen', shelves: [['F', true], ['FF', false]] },
     { title: 'A dictionary', shelves: [['N', true], ['NR', false]] },
     { title: 'All answered', answers: ALL_FOUR },
     { title: 'Half answered', answers: ALL_FOUR.slice(0, 2) },
@@ -47,8 +48,11 @@ test('the batch: unread adult home books missing an answer, grouped by category,
   ])
   const copies = catalogCopies(tables)
   const titles = (audience) => remainingBooks(copies, { readings: tables.readings, categories, audience }).map((c) => c.work.title)
-  assert.deepEqual(titles('adult'), ['A Mystery', 'Apple Fantasy', 'Zebra Fantasy', 'Half answered', 'No audience', 'History'])
-  assert.deepEqual(titles('kids-teen'), ['Kids book'])
+  // Every adult book (in category order) before any teen book, even one that
+  // would sort first by category and title.
+  assert.deepEqual(titles('adult-teen'), ['A Mystery', 'Apple Fantasy', 'Zebra Fantasy', 'Half answered', 'No audience', 'History', 'A Teen Fantasy'])
+  assert.deepEqual(titles(undefined), titles('adult-teen'))
+  assert.deepEqual(titles('kids'), ['Kids book'])
 })
 
 test('a description is read from any copy of the work, as plain text', () => {

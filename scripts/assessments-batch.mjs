@@ -1,9 +1,9 @@
 // Makes the next batch for Pick for me's assessment pass (handoff.md, "Slice D
 // process"). Reads only a backup: no sign-in, changes nothing.
 //
-//   npm run assessments:batch                      (75 adult books, newest backup)
+//   npm run assessments:batch                      (75 books, newest backup: adult first, then teen)
 //   npm run assessments:batch -- --size 60
-//   npm run assessments:batch -- --kids-teen       (kids and teen books, once adults are done)
+//   npm run assessments:batch -- --kids            (kids' books, skipped for now: owner, 2026-11-23)
 //   npm run assessments:batch -- --backup 2026-11-20_1049
 //
 // Writes two files to data/assessments/ (kept out of GitHub):
@@ -14,7 +14,7 @@
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKUP_ROOT, SNAPSHOT_NAME } from './lib/catalog.mjs'
-import { bookFacts, catalogCopies, descriptionsByKey, groupName, remainingBooks, reviewText, worksheetText } from '../src/assessmentBatch.js'
+import { AUDIENCE_GROUPS, bookFacts, catalogCopies, descriptionsByKey, groupName, remainingBooks, reviewText, worksheetText } from '../src/assessmentBatch.js'
 
 const option = (name) => {
   const i = process.argv.indexOf(name)
@@ -22,7 +22,8 @@ const option = (name) => {
 }
 const size = Number(option('--size') ?? 75)
 if (!Number.isInteger(size) || size < 1) throw new Error('--size must be a whole number, like --size 60')
-const audience = process.argv.includes('--kids-teen') ? 'kids-teen' : 'adult'
+if (process.argv.includes('--kids-teen')) throw new Error('--kids-teen is now --kids: teen books come after the adult ones by default.')
+const audience = process.argv.includes('--kids') ? 'kids' : 'adult-teen'
 
 const snapshots = (await readdir(BACKUP_ROOT)).filter((n) => SNAPSHOT_NAME.test(n)).sort()
 const snapshot = option('--backup') ?? snapshots.at(-1)
@@ -50,8 +51,9 @@ const tables = Object.fromEntries(
 const copies = catalogCopies(tables)
 const { categories, readings } = tables
 const remaining = remainingBooks(copies, { readings, categories, audience })
+const label = AUDIENCE_GROUPS[audience].label
 if (!remaining.length) {
-  console.log(`No ${audience} books left to assess in backup ${snapshot}.`)
+  console.log(`No ${label} books left to assess in backup ${snapshot}.`)
   process.exit(0)
 }
 
@@ -69,7 +71,10 @@ for (const copy of remaining.slice(0, size)) {
   const name = groupName(copy, categories)
   groups.set(name, (groups.get(name) ?? 0) + 1)
 }
-console.log(`Batch ${batch}: ${facts.length} ${audience} books from backup ${snapshot} (${withDescription} with a saved description).`)
+const audiences = new Map()
+for (const f of facts) audiences.set(f.audience ?? 'no audience', (audiences.get(f.audience ?? 'no audience') ?? 0) + 1)
+console.log(`Batch ${batch}: ${facts.length} ${label} books from backup ${snapshot} (${withDescription} with a saved description).`)
+console.log(`Audiences: ${[...audiences].map(([name, n]) => `${name} ${n}`).join(', ')}`)
 console.log(`Groups: ${[...groups].map(([name, n]) => `${name} ${n}`).join(', ')}`)
-console.log(`${left} ${audience} books left after this batch.`)
+console.log(`${left} ${label} books left after this batch.`)
 console.log(`\nWrote data/assessments/${name}-worksheet.md and data/assessments/${name}.md`)
