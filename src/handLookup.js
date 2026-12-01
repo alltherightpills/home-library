@@ -6,6 +6,7 @@ import { lookUpGoogle, plain, searchOpenLibrary, shortTitle } from './bookLookup
 import { fetchGoogleJson } from './googleBooks.js'
 import { locCallNumber, locDewey, locEdition, locSubjects, lookUpLocByTitle } from './locLookups.js'
 import { LANGUAGES, askLoc, betterCase, fetchText, firstPublished, sameWorkIsbns } from './scanLookup.js'
+import { lookUpWikidataYear, settleFirstPublished } from './wikidata.js'
 
 const NO_CATALOG = { lc_subjects: [], lc_call_number: null, dewey: null, lcc: null }
 const coverOf = (doc) => (doc?.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : null)
@@ -73,6 +74,7 @@ const blankBook = (search) => ({
   editionNote: null,
   firstPublished: null,
   firstPublishedSource: null,
+  firstPublishedChoices: [],
   cover: null,
   coverUrl: null,
   catalog: NO_CATALOG,
@@ -102,7 +104,7 @@ export async function bookFromPick(search, typed, { edition, work } = {}) {
 
   if (edition) {
     const first = firstPublished(doc, edition.record, edition.year)
-    return Object.assign(book, {
+    Object.assign(book, {
       // LC writes titles in library style ("The wind in the willows"); take Open Library's capitals.
       title: betterCase(edition.title, doc?.title),
       subtitle: edition.subtitle,
@@ -118,19 +120,28 @@ export async function bookFromPick(search, typed, { edition, work } = {}) {
       catalog: { ...NO_CATALOG, lc_subjects: locSubjects(edition.record), lc_call_number: locCallNumber(edition.record), dewey: locDewey(edition.record) },
       sources: ['Library of Congress', doc && 'Open Library'].filter(Boolean),
     })
-  }
-  if (work) {
-    return Object.assign(book, {
+  } else if (work) {
+    Object.assign(book, {
       title: work.title,
       authors: work.author_name ?? [],
       firstPublished: work.first_publish_year ?? null,
       firstPublishedSource: work.first_publish_year ? 'Open Library' : null,
       sources: ['Open Library'],
     })
+  } else {
+    Object.assign(book, {
+      title: typed.title.trim(),
+      authors: typed.author.trim() ? [typed.author.trim()] : [],
+      year: Number(typed.year) || null,
+    })
   }
-  return Object.assign(book, {
-    title: typed.title.trim(),
-    authors: typed.author.trim() ? [typed.author.trim()] : [],
-    year: Number(typed.year) || null,
-  })
+  return withWikidataYear(book)
+}
+
+// Asks Wikidata for the book's first-published year, as Scan does
+// (settleFirstPublished in wikidata.js). Unreachable: the year stays as it was.
+async function withWikidataYear(book) {
+  const wikidata = await lookUpWikidataYear({ title: book.title, authors: book.authors }).catch(() => null)
+  const first = settleFirstPublished({ year: book.firstPublished, source: book.firstPublishedSource }, wikidata, book.year)
+  return Object.assign(book, { firstPublished: first.year, firstPublishedSource: first.source, firstPublishedChoices: first.choices })
 }

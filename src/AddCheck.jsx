@@ -49,6 +49,38 @@ function VoteNote({ vote, categories, mainId, onUseGuess }) {
   )
 }
 
+// Two first-published years far apart (Open Library or LC, and Wikidata): the
+// owner taps the right one, or Neither to leave it blank (fill it in later on
+// Edit a Book). Until then Save says to pick.
+function FirstPublishedPick({ choices, form, onPick }) {
+  const name = (source) => (source.startsWith('LC') ? 'Library of Congress' : source)
+  const picked = !form.pickFirstPublished
+  return (
+    <div className="scan-editions">
+      <p>
+        <strong>First published?</strong> The sources disagree; tap the year that looks right.
+      </p>
+      <div className="button-pair">
+        {choices.map((c) => (
+          <button
+            key={c.source}
+            type="button"
+            className={picked && form.firstPublished === String(c.year) ? 'primary' : 'secondary'}
+            onClick={() => onPick(String(c.year))}
+          >
+            {c.year}
+            <br />
+            <small>{name(c.source)}</small>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="link" onClick={() => onPick('')}>
+        {picked && !form.firstPublished ? '✓ Neither: left blank' : 'Neither: leave it blank'}
+      </button>
+    </div>
+  )
+}
+
 // The check form for one book, scanned or (`manual`) added by hand, which also
 // shows the edition's details to fill in. onSaved gets { id, warning } once the
 // book is in the database.
@@ -155,6 +187,14 @@ export function CheckBook({ book, isbn, manual, copies, categories, acquired, wi
 
       {error && <p className="error">{error}</p>}
 
+      {!linkedTo && book.firstPublishedChoices?.length > 0 && (
+        <FirstPublishedPick
+          choices={book.firstPublishedChoices}
+          form={form}
+          onPick={(year) => setForm((f) => ({ ...f, firstPublished: year, pickFirstPublished: false }))}
+        />
+      )}
+
       {wishes.length > 0 && (
         <div className="scan-editions">
           <p>
@@ -229,7 +269,12 @@ export function CheckBook({ book, isbn, manual, copies, categories, acquired, wi
               </select>
             </label>
             {!linkedTo && (
-              <Field label="First published" value={form.firstPublished} onChange={set('firstPublished')} numeric />
+              <Field
+                label="First published"
+                value={form.firstPublished}
+                onChange={(year) => setForm((f) => ({ ...f, firstPublished: year, pickFirstPublished: false }))}
+                numeric
+              />
             )}
           </div>
         </>

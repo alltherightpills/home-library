@@ -21,6 +21,7 @@
     "categories:save": "node scripts/categories-save.mjs",
     "covers:upgrade": "node scripts/covers-upgrade.mjs",
     "works:split": "node scripts/works-split.mjs",
+    "years:save": "node scripts/years-save.mjs",
     "yale": "node scripts/yale-shakespeare.mjs"
   },
   "dependencies": {

@@ -197,6 +197,8 @@ export function formFromLookup(book, acquired, others, knownSeries, categories) 
     pages: book.pages > 0 && book.pages < 100000 ? String(book.pages) : '',
     binding: text(book.binding),
     firstPublished: text(book.firstPublished),
+    // True until the owner taps one of two far-apart years (firstPublishedChoices).
+    pickFirstPublished: Boolean(book.firstPublishedChoices?.length),
     acquiredYear: bookplate.year,
     city: bookplate.city,
     region: bookplate.region,
@@ -217,6 +219,7 @@ export function addProblem(form) {
   return firstProblem(
     titleProblem(form.title),
     form.workId ? '' : peopleProblem(form.people),
+    !form.workId && form.pickFirstPublished ? 'Tap the first-published year that looks right (or Neither).' : '',
     firstPublishedProblem(form.firstPublished),
     editionYearProblem(form.editionYear),
     pagesProblem(form.pages),
@@ -246,7 +249,8 @@ export async function saveNewBook({ form, book, vote, categories, isbn13, librar
   const number = (value) => (value.trim() ? Number(value.trim()) : null)
   // A year typed over the lookup's is the owner's, which a blank source records.
   const firstYear = number(form.firstPublished)
-  const firstSource = firstYear === book.firstPublished ? book.firstPublishedSource : null
+  const lookedUp = [{ year: book.firstPublished, source: book.firstPublishedSource }, ...(book.firstPublishedChoices ?? [])]
+  const firstSource = lookedUp.find((c) => c.year != null && c.year === firstYear)?.source ?? null
   let workId = form.workId
   let newWorkId = null
   const people = []

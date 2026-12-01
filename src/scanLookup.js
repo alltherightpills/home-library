@@ -5,6 +5,7 @@ import { fetchGoogleJson, tidyImage } from './googleBooks.js'
 import { isbn13To10 } from './isbn.js'
 import { locCallNumber, locDewey, locOriginalYear, locPages, locSubjects, lookUpLocByIsbn, lookUpLocByTitle } from './locLookups.js'
 import { supabase } from './supabase.js'
+import { lookUpWikidataYear, settleFirstPublished } from './wikidata.js'
 
 export async function fetchText(url) {
   const res = await fetch(url)
@@ -76,17 +77,20 @@ export async function lookUpNewBook(isbn13, libraryId) {
   // With no title, Google is searched by ISBN. A miss then isn't saved, so
   // `npm run enrich -- --votes` can still try by title once the book has one.
   // LC's other editions need a title, so with none they aren't asked at all.
-  const [google, locSearch] = await Promise.all([
+  // Wikidata only adds a first-published year; if it can't be reached the book
+  // is looked up as before. Its answer isn't saved in `lookups` (it has no ISBN).
+  const [google, locSearch, wikidata] = await Promise.all([
     ask(
       'google',
       () => lookUpGoogle({ title, author, surname: author && lastWord(author), isbns: keys }, fetchGoogleJson),
       Boolean(title),
     ),
     title ? ask('loc_search', () => lookUpLocByTitle(title, author && splitName(author).last, askLoc)) : null,
+    lookUpWikidataYear({ title, authors: ol?.author_name ?? [] }).catch(() => null),
   ])
   if (unreachable.length === SOURCES.length - (title ? 0 : 1)) throw new Error('No source could be reached.')
 
-  const book = makePreview(ol, edition, google, lc)
+  const book = makePreview(ol, edition, google, lc, wikidata)
   // What the category vote reads, as `npm run categories:save` would.
   book.answers = { locSearch, google, openlibrary: ol }
   book.unreachable = [...new Set(unreachable.map((s) => SOURCE_NAMES[s]))]
@@ -148,7 +152,7 @@ export function firstPublished(ol, lc, year) {
 // What to show for the book, taking each detail from the best source that has it:
 // this edition's own Open Library record, then Google, then the work record.
 // LC's record of this edition adds its cataloging, which the category vote reads.
-function makePreview(ol, edition, google, lc) {
+function makePreview(ol, edition, google, lc, wikidata) {
   const info = google?.volumeInfo ?? {}
   const editionCover = edition?.covers?.find((id) => id > 0) ?? null
   const coverId = editionCover ?? ol?.cover_i ?? null
@@ -158,7 +162,7 @@ function makePreview(ol, edition, google, lc) {
   const googleSize = ['large', 'extraLarge', 'medium', 'small', 'thumbnail', 'smallThumbnail'].find((s) => links[s])
   const languageCodes = edition?.languages?.map((l) => l.key.split('/').pop()) ?? (info.language ? [info.language] : [])
   const year = yearOf(edition?.publish_date) ?? yearOf(info.publishedDate)
-  const first = firstPublished(ol, lc, year)
+  const first = settleFirstPublished(firstPublished(ol, lc, year), wikidata, year)
   // Open Library's edition records sometimes carry a Dewey or LC number when LC has none.
   const olDewey = edition?.dewey_decimal_class?.find((d) => /^\d{3}/.test(d)) ?? null
   const olLcc = edition?.lc_classifications?.find((c) => /^[A-Z]{1,3}\s*\d/.test(c)) ?? null
@@ -181,6 +185,8 @@ function makePreview(ol, edition, google, lc) {
     pages: edition?.number_of_pages ?? info.pageCount ?? locPages(lc) ?? ol?.number_of_pages_median ?? null,
     firstPublished: first.year,
     firstPublishedSource: first.source,
+    // Two years far apart (Open Library or LC, and Wikidata): the owner picks one.
+    firstPublishedChoices: first.choices,
     // The copy's cataloging fields: LC's own record first, else Open Library's numbers.
     catalog: {
       lc_subjects: locSubjects(lc),
